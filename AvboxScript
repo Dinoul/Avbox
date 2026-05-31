@@ -1,0 +1,865 @@
+local WindUI
+local ok, err = pcall(function()
+    WindUI = loadstring(game:HttpGet(
+        "https://raw.githubusercontent.com/Footagesus/WindUI/main/dist/main.lua"
+    ))()
+end)
+if not ok then warn("WindUI failed: "..tostring(err)); WindUI = nil end
+
+local Players           = game:GetService("Players")
+local RunService        = game:GetService("RunService")
+local UserInputService  = game:GetService("UserInputService")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Lighting          = game:GetService("Lighting")
+local VIM               = game:GetService("VirtualInputManager")
+
+local LocalPlayer = Players.LocalPlayer
+local Camera      = workspace.CurrentCamera
+local Character, Humanoid, RootPart
+
+local function RefreshChar(c)
+    Character = c or LocalPlayer.Character
+    if not Character then return end
+    Humanoid = Character:WaitForChild("Humanoid", 5)
+    RootPart = Character:WaitForChild("HumanoidRootPart", 5)
+end
+RefreshChar()
+LocalPlayer.CharacterAdded:Connect(function(c)
+    task.wait(0.5)
+    RefreshChar(c)
+end)
+
+-- ══════════════════════════════════════════
+--   UI EFFECTS ENGINE (ScreenGui-based)
+-- ══════════════════════════════════════════
+
+local EffectGui = Instance.new("ScreenGui")
+EffectGui.Name = "AvboxUIEffects"
+EffectGui.ResetOnSpawn = false
+EffectGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+EffectGui.IgnoreGuiInset = true
+EffectGui.Parent = game:GetService("CoreGui")
+
+local ActiveUIEffects = {}
+local UIConnections  = {}
+
+local function ClearUIEffect(name)
+    if UIConnections[name] then
+        pcall(function() UIConnections[name]:Disconnect() end)
+        UIConnections[name] = nil
+    end
+    if ActiveUIEffects[name] then
+        for _, obj in ipairs(ActiveUIEffects[name]) do
+            pcall(function() obj:Destroy() end)
+        end
+        ActiveUIEffects[name] = nil
+    end
+end
+
+local function ClearAllUIEffects()
+    for name in pairs(ActiveUIEffects) do ClearUIEffect(name) end
+    for name in pairs(UIConnections)   do ClearUIEffect(name) end
+end
+
+-- ── RAIN ──
+local function StartUIRain(intensity)
+    ClearUIEffect("Rain")
+    ActiveUIEffects["Rain"] = {}
+    local vp = Camera.ViewportSize
+    local spawnRate = math.max(0.01, 1 / ((intensity or 800) / 60))
+
+    local tint = Instance.new("Frame")
+    tint.Name = "RainTint"
+    tint.Size = UDim2.fromScale(1,1)
+    tint.BackgroundColor3 = Color3.fromRGB(90,110,140)
+    tint.BackgroundTransparency = 0.82
+    tint.BorderSizePixel = 0
+    tint.ZIndex = 3
+    tint.Parent = EffectGui
+    table.insert(ActiveUIEffects["Rain"], tint)
+
+    task.spawn(function()
+        while ActiveUIEffects["Rain"] do
+            local x = math.random(0, math.floor(vp.X))
+            local drop = Instance.new("Frame")
+            drop.BackgroundColor3 = Color3.fromRGB(174,205,240)
+            drop.BackgroundTransparency = 0.25
+            drop.BorderSizePixel = 0
+            drop.Size = UDim2.fromOffset(1, math.random(14,26))
+            drop.Position = UDim2.fromOffset(x, -30)
+            drop.Rotation = math.random(-6,6)
+            drop.ZIndex = 4
+            drop.Parent = EffectGui
+            if ActiveUIEffects["Rain"] then
+                table.insert(ActiveUIEffects["Rain"], drop)
+            else drop:Destroy(); break end
+
+            local vy  = math.random(420,680)
+            local vx2 = math.random(-30,30)
+            local elapsed = 0
+            local startX = x; local startY = -30
+            task.spawn(function()
+                local conn
+                conn = RunService.RenderStepped:Connect(function(dt)
+                    elapsed = elapsed + dt
+                    local ny = startY + vy * elapsed
+                    local nx = startX + vx2 * elapsed
+                    if ny > vp.Y + 40 then
+                        pcall(function() drop:Destroy() end)
+                        conn:Disconnect(); return
+                    end
+                    drop.Position = UDim2.fromOffset(nx, ny)
+                end)
+            end)
+            task.wait(spawnRate)
+        end
+    end)
+end
+local function StopUIRain() ClearUIEffect("Rain") end
+
+-- ── SNOW ──
+local function StartUISnow(intensity)
+    ClearUIEffect("Snow")
+    ActiveUIEffects["Snow"] = {}
+    local vp = Camera.ViewportSize
+    local spawnRate = math.max(0.02, 1 / ((intensity or 300) / 30))
+
+    local tint = Instance.new("Frame")
+    tint.Size = UDim2.fromScale(1,1)
+    tint.BackgroundColor3 = Color3.fromRGB(200,215,230)
+    tint.BackgroundTransparency = 0.88
+    tint.BorderSizePixel = 0
+    tint.ZIndex = 3
+    tint.Parent = EffectGui
+    table.insert(ActiveUIEffects["Snow"], tint)
+
+    task.spawn(function()
+        while ActiveUIEffects["Snow"] do
+            local sz = math.random(4,10)
+            local x  = math.random(0, math.floor(vp.X))
+            local flake = Instance.new("ImageLabel")
+            flake.BackgroundTransparency = 1
+            flake.Image = "rbxassetid://243728733"
+            flake.ImageColor3 = Color3.fromRGB(220,235,255)
+            flake.ImageTransparency = math.random(0,3)*0.1
+            flake.Size = UDim2.fromOffset(sz,sz)
+            flake.Position = UDim2.fromOffset(x,-12)
+            flake.ZIndex = 5
+            flake.Parent = EffectGui
+            if ActiveUIEffects["Snow"] then
+                table.insert(ActiveUIEffects["Snow"], flake)
+            else flake:Destroy(); break end
+
+            local vy2   = math.random(40,110)
+            local swing = math.random(-18,18)
+            local spin2 = math.random(-40,40)
+            local elapsed = 0
+            local startX = x; local startY = -12
+            task.spawn(function()
+                local conn
+                conn = RunService.RenderStepped:Connect(function(dt)
+                    elapsed = elapsed + dt
+                    local ny = startY + vy2 * elapsed
+                    local nx = startX + swing * math.sin(elapsed*1.4) + swing*elapsed*0.3
+                    if ny > vp.Y + 20 then
+                        pcall(function() flake:Destroy() end)
+                        conn:Disconnect(); return
+                    end
+                    flake.Position = UDim2.fromOffset(nx, ny)
+                    flake.Rotation = spin2 * elapsed
+                end)
+            end)
+            task.wait(spawnRate)
+        end
+    end)
+end
+local function StopUISnow() ClearUIEffect("Snow") end
+
+-- ── SANDSTORM ──
+local function StartUISandstorm()
+    ClearUIEffect("Sandstorm")
+    ActiveUIEffects["Sandstorm"] = {}
+    local vp = Camera.ViewportSize
+
+    local overlay = Instance.new("Frame")
+    overlay.Size = UDim2.fromScale(1,1)
+    overlay.BackgroundColor3 = Color3.fromRGB(200,160,80)
+    overlay.BackgroundTransparency = 0.62
+    overlay.BorderSizePixel = 0
+    overlay.ZIndex = 3
+    overlay.Parent = EffectGui
+    table.insert(ActiveUIEffects["Sandstorm"], overlay)
+
+    task.spawn(function()
+        while ActiveUIEffects["Sandstorm"] do
+            local y = math.random(0, math.floor(vp.Y))
+            local grain = Instance.new("Frame")
+            grain.BackgroundColor3 = Color3.fromRGB(math.random(180,220),math.random(130,170),math.random(50,100))
+            grain.BackgroundTransparency = math.random(0,4)*0.1
+            grain.BorderSizePixel = 0
+            grain.Size = UDim2.fromOffset(math.random(6,22), math.random(2,5))
+            grain.Position = UDim2.fromOffset(-30, y)
+            grain.Rotation = math.random(-15,15)
+            grain.ZIndex = 5
+            grain.Parent = EffectGui
+            if ActiveUIEffects["Sandstorm"] then
+                table.insert(ActiveUIEffects["Sandstorm"], grain)
+            else grain:Destroy(); break end
+
+            local speed = math.random(350,750)
+            local elapsed = 0
+            task.spawn(function()
+                local conn
+                conn = RunService.RenderStepped:Connect(function(dt)
+                    elapsed = elapsed + dt
+                    local nx = -30 + speed * elapsed
+                    if nx > vp.X + 40 then
+                        pcall(function() grain:Destroy() end)
+                        conn:Disconnect(); return
+                    end
+                    grain.Position = UDim2.fromOffset(nx, y + math.sin(elapsed*3)*4)
+                end)
+            end)
+            task.wait(0.01)
+        end
+    end)
+end
+local function StopUISandstorm() ClearUIEffect("Sandstorm") end
+
+-- ── METEOR SHOWER ──
+local function StartUIMeteors()
+    ClearUIEffect("Meteors")
+    ActiveUIEffects["Meteors"] = {}
+    local vp = Camera.ViewportSize
+
+    task.spawn(function()
+        while ActiveUIEffects["Meteors"] do
+            local startX   = math.random(math.floor(vp.X*0.1), math.floor(vp.X))
+            local startY   = math.random(0, math.floor(vp.Y*0.4))
+            local len      = math.random(40,110)
+            local angle    = math.random(30,55)
+            local angleRad = math.rad(angle)
+            local speedM   = math.random(500,900)
+
+            local meteor = Instance.new("Frame")
+            meteor.BackgroundColor3 = Color3.fromRGB(255, math.random(100,200), 30)
+            meteor.BackgroundTransparency = 0
+            meteor.BorderSizePixel = 0
+            meteor.Size = UDim2.fromOffset(len, math.random(2,4))
+            meteor.Position = UDim2.fromOffset(startX, startY)
+            meteor.Rotation = angle
+            meteor.ZIndex = 6
+            meteor.Parent = EffectGui
+
+            local grad = Instance.new("UIGradient")
+            grad.Color = ColorSequence.new({
+                ColorSequenceKeypoint.new(0, Color3.fromRGB(255,255,200)),
+                ColorSequenceKeypoint.new(0.5, Color3.fromRGB(255,150,30)),
+                ColorSequenceKeypoint.new(1, Color3.fromRGB(255,50,0)),
+            })
+            grad.Transparency = NumberSequence.new({
+                NumberSequenceKeypoint.new(0,0),
+                NumberSequenceKeypoint.new(1,1),
+            })
+            grad.Rotation = 0
+            grad.Parent = meteor
+
+            if ActiveUIEffects["Meteors"] then
+                table.insert(ActiveUIEffects["Meteors"], meteor)
+            else meteor:Destroy(); break end
+
+            local elapsed = 0
+            task.spawn(function()
+                local conn
+                conn = RunService.RenderStepped:Connect(function(dt)
+                    elapsed = elapsed + dt
+                    local nx = startX + math.cos(angleRad)*speedM*elapsed
+                    local ny = startY + math.sin(angleRad)*speedM*elapsed
+                    if nx > vp.X+200 or ny > vp.Y+200 then
+                        pcall(function() meteor:Destroy() end)
+                        conn:Disconnect(); return
+                    end
+                    meteor.Position = UDim2.fromOffset(nx, ny)
+                    meteor.BackgroundTransparency = math.min(1, elapsed*2.2)
+                end)
+            end)
+            task.wait(math.random(2,6)/10)
+        end
+    end)
+end
+local function StopUIMeteors() ClearUIEffect("Meteors") end
+
+-- ── NIGHT MODE ──
+local function StartUInight()
+    ClearUIEffect("Night")
+    ActiveUIEffects["Night"] = {}
+    local vp = Camera.ViewportSize
+
+    local overlay = Instance.new("Frame")
+    overlay.Size = UDim2.fromScale(1,1)
+    overlay.BackgroundColor3 = Color3.fromRGB(5,8,22)
+    overlay.BackgroundTransparency = 0.52
+    overlay.BorderSizePixel = 0
+    overlay.ZIndex = 2
+    overlay.Parent = EffectGui
+    table.insert(ActiveUIEffects["Night"], overlay)
+
+    for _ = 1, 80 do
+        local star = Instance.new("Frame")
+        star.BackgroundColor3 = Color3.fromRGB(240,240,255)
+        star.BackgroundTransparency = math.random(0,5)*0.1
+        star.BorderSizePixel = 0
+        local ss = math.random(1,3)
+        star.Size = UDim2.fromOffset(ss,ss)
+        star.Position = UDim2.fromOffset(math.random(0,math.floor(vp.X)), math.random(0,math.floor(vp.Y*0.7)))
+        star.ZIndex = 3
+        star.Parent = EffectGui
+        table.insert(ActiveUIEffects["Night"], star)
+    end
+end
+local function StopUInight() ClearUIEffect("Night") end
+
+-- ── AURORA ──
+local function StartUIAurora()
+    ClearUIEffect("Aurora")
+    ActiveUIEffects["Aurora"] = {}
+    local vp = Camera.ViewportSize
+
+    local sky = Instance.new("Frame")
+    sky.Size = UDim2.fromScale(1,1)
+    sky.BackgroundColor3 = Color3.fromRGB(2,6,18)
+    sky.BackgroundTransparency = 0.6
+    sky.BorderSizePixel = 0
+    sky.ZIndex = 2
+    sky.Parent = EffectGui
+    table.insert(ActiveUIEffects["Aurora"], sky)
+
+    local auroraColors = {
+        Color3.fromRGB(0,255,150), Color3.fromRGB(0,160,255),
+        Color3.fromRGB(120,0,255), Color3.fromRGB(0,255,80),
+    }
+    local beams = {}
+    for i = 1, 5 do
+        local beam = Instance.new("Frame")
+        beam.BorderSizePixel = 0
+        beam.BackgroundColor3 = auroraColors[math.random(1,#auroraColors)]
+        beam.BackgroundTransparency = 0.55
+        local bW = math.random(60,160); local bH = math.random(120,260)
+        beam.Size = UDim2.fromOffset(bW, bH)
+        beam.Position = UDim2.fromOffset(math.random(0,math.floor(vp.X-bW)), math.random(0,math.floor(vp.Y*0.5)))
+        beam.Rotation = math.random(-20,20)
+        beam.ZIndex = 4
+
+        local grad = Instance.new("UIGradient")
+        grad.Transparency = NumberSequence.new({
+            NumberSequenceKeypoint.new(0,0.2),
+            NumberSequenceKeypoint.new(0.5,0.5),
+            NumberSequenceKeypoint.new(1,1.0),
+        })
+        grad.Rotation = 90
+        grad.Parent = beam
+
+        local corner = Instance.new("UICorner")
+        corner.CornerRadius = UDim.new(0,30)
+        corner.Parent = beam
+
+        beam.Parent = EffectGui
+        table.insert(ActiveUIEffects["Aurora"], beam)
+        table.insert(beams, beam)
+    end
+
+    local t = 0
+    UIConnections["Aurora"] = RunService.RenderStepped:Connect(function(dt)
+        if not ActiveUIEffects["Aurora"] then return end
+        t = t + dt
+        for i, b in ipairs(beams) do
+            b.BackgroundTransparency = 0.45 + math.sin(t*0.9+i*1.3)*0.22
+            local px = b.Position.X.Offset + math.sin(t*0.4+i)*0.4
+            b.Position = UDim2.fromOffset(px, b.Position.Y.Offset)
+        end
+    end)
+end
+local function StopUIAurora()
+    if UIConnections["Aurora"] then UIConnections["Aurora"]:Disconnect(); UIConnections["Aurora"]=nil end
+    ClearUIEffect("Aurora")
+end
+
+-- ── LIGHTNING STORM ──
+local function StartUILightning()
+    ClearUIEffect("Lightning")
+    ActiveUIEffects["Lightning"] = {}
+    local vp = Camera.ViewportSize
+
+    local stormTint = Instance.new("Frame")
+    stormTint.Size = UDim2.fromScale(1,1)
+    stormTint.BackgroundColor3 = Color3.fromRGB(40,44,65)
+    stormTint.BackgroundTransparency = 0.75
+    stormTint.BorderSizePixel = 0
+    stormTint.ZIndex = 2
+    stormTint.Parent = EffectGui
+    table.insert(ActiveUIEffects["Lightning"], stormTint)
+
+    task.spawn(function()
+        while ActiveUIEffects["Lightning"] do
+            task.wait(math.random(8,25)/10)
+            if not ActiveUIEffects["Lightning"] then break end
+
+            local flash = Instance.new("Frame")
+            flash.Size = UDim2.fromScale(1,1)
+            flash.BackgroundColor3 = Color3.fromRGB(210,225,255)
+            flash.BackgroundTransparency = 0.15
+            flash.BorderSizePixel = 0
+            flash.ZIndex = 8
+            flash.Parent = EffectGui
+            if ActiveUIEffects["Lightning"] then table.insert(ActiveUIEffects["Lightning"], flash) end
+
+            local boltX = math.random(math.floor(vp.X*0.1), math.floor(vp.X*0.9))
+            local bolt  = Instance.new("Frame")
+            bolt.BackgroundColor3 = Color3.fromRGB(200,215,255)
+            bolt.BackgroundTransparency = 0.0
+            bolt.BorderSizePixel = 0
+            bolt.Size = UDim2.fromOffset(math.random(2,5), math.random(120,280))
+            bolt.Position = UDim2.fromOffset(boltX, 0)
+            bolt.Rotation = math.random(-8,8)
+            bolt.ZIndex = 9
+            bolt.Parent = EffectGui
+            if ActiveUIEffects["Lightning"] then table.insert(ActiveUIEffects["Lightning"], bolt) end
+
+            task.delay(0.06, function() pcall(function() flash.BackgroundTransparency=0.55 end) end)
+            task.delay(0.10, function() pcall(function() flash.BackgroundTransparency=0.20 end) end)
+            task.delay(0.14, function() pcall(function() flash:Destroy() end) end)
+            task.delay(0.18, function() pcall(function() bolt:Destroy()  end) end)
+        end
+    end)
+end
+local function StopUILightning() ClearUIEffect("Lightning") end
+
+-- ══════════════════════════════════════════
+--   KORBLOX
+-- ══════════════════════════════════════════
+local function ApplyKorblox()
+    pcall(function()
+        local char = LocalPlayer.Character; if not char then return end
+        local rul = char:FindFirstChild("RightUpperLeg")
+        local rll = char:FindFirstChild("RightLowerLeg")
+        local rf  = char:FindFirstChild("RightFoot")
+        local r6  = char:FindFirstChild("Right Leg")
+        if r6 and not rul then
+            for _, d in ipairs(r6:GetChildren()) do if d:IsA("SpecialMesh") or d:IsA("DataModelMesh") then d:Destroy() end end
+            local m = Instance.new("SpecialMesh"); m.MeshType=Enum.MeshType.FileMesh; m.MeshId="rbxassetid://48474294"; m.TextureId="rbxassetid://48474292"; m.Scale=Vector3.new(1,1,1); m.Parent=r6
+            r6.BrickColor=BrickColor.new("Reddish brown"); r6.Transparency=0; return
+        end
+        if rul then
+            for _, d in ipairs(rul:GetChildren()) do if d:IsA("SpecialMesh") then d:Destroy() end end
+            local m = Instance.new("SpecialMesh"); m.MeshType=Enum.MeshType.FileMesh; m.MeshId="rbxassetid://48112070"; m.TextureId="rbxassetid://48112055"; m.Scale=Vector3.new(1,1,1); m.Parent=rul
+            rul.BrickColor=BrickColor.new("Reddish brown"); rul.Transparency=0
+        end
+        if rll then
+            for _, d in ipairs(rll:GetChildren()) do if d:IsA("SpecialMesh") then d:Destroy() end end
+            local m = Instance.new("SpecialMesh"); m.MeshType=Enum.MeshType.FileMesh; m.MeshId="rbxassetid://48112059"; m.TextureId="rbxassetid://48112055"; m.Scale=Vector3.new(1,1,1); m.Parent=rll
+            rll.BrickColor=BrickColor.new("Reddish brown"); rll.Transparency=0
+        end
+        if rf then rf.Transparency=1 end
+    end)
+end
+
+-- ══════════════════════════════════════════
+--   FLING ENGINE
+-- ══════════════════════════════════════════
+local FlingForce = 500000
+local function CleanFlingObjects(char)
+    if not char then return end
+    for _, v in ipairs(char:GetDescendants()) do
+        if v.Name=="AvFV" or v.Name=="AvFAV" then pcall(function() v:Destroy() end) end
+    end
+end
+local function ExecuteFling(target, force)
+    if not target or not target.Character then return false end
+    local tChar=target.Character; local tHRP=tChar:FindFirstChild("HumanoidRootPart"); local tHum=tChar:FindFirstChildOfClass("Humanoid")
+    if not tHRP or not tHum or not RootPart then return false end
+    task.spawn(function()
+        local savedCF=RootPart.CFrame
+        RootPart.CFrame=tHRP.CFrame*CFrame.new(0,0,-2.5); task.wait()
+        CleanFlingObjects(tChar)
+        pcall(function() tHum:SetStateEnabled(Enum.HumanoidStateType.GettingUp,false) end)
+        pcall(function() tHum:SetStateEnabled(Enum.HumanoidStateType.Landed,false) end)
+        pcall(function() tHum:ChangeState(Enum.HumanoidStateType.Physics) end)
+        local out=(tHRP.Position-RootPart.Position); out=Vector3.new(out.X,0,out.Z)
+        out=out.Magnitude>0.01 and out.Unit or Vector3.new(0,0,1)
+        local launchDir=(Vector3.new(0,1,0)*0.55+out*0.45).Unit
+        local bv=Instance.new("BodyVelocity"); bv.Name="AvFV"; bv.Velocity=launchDir*force; bv.MaxForce=Vector3.new(math.huge,math.huge,math.huge); bv.P=1e9; bv.Parent=tHRP
+        local bav=Instance.new("BodyAngularVelocity"); bav.Name="AvFAV"; bav.AngularVelocity=Vector3.new(math.random(-100,100),math.random(-100,100),math.random(-100,100)); bav.MaxTorque=Vector3.new(math.huge,math.huge,math.huge); bav.P=1e6; bav.Parent=tHRP
+        RootPart.CFrame=savedCF; task.wait(0.3)
+        pcall(function() bv:Destroy() end); pcall(function() bav:Destroy() end)
+        task.wait(2.5)
+        pcall(function() tHum:SetStateEnabled(Enum.HumanoidStateType.GettingUp,true) end)
+        pcall(function() tHum:SetStateEnabled(Enum.HumanoidStateType.Landed,true) end)
+    end)
+    return true
+end
+
+-- ══════════════════════════════════════════
+--   ESP
+-- ══════════════════════════════════════════
+local ESPCfg={Enabled=false,Names=true,Distance=true,HealthBar=true,Box=true,MaxDist=500,BoxSize=50,Color=Color3.fromRGB(100,149,237)}
+local ESPObjects={}
+local function RemoveESP(pl) if ESPObjects[pl] then for _,o in pairs(ESPObjects[pl]) do pcall(function() o:Remove() end) end; ESPObjects[pl]=nil end end
+local function CreateESP(pl)
+    if pl==LocalPlayer then return end; RemoveESP(pl)
+    local t={}
+    local box=Drawing.new("Square"); box.Visible=false; box.Filled=false; box.Thickness=1; t.Box=box
+    local nm=Drawing.new("Text"); nm.Visible=false; nm.Size=16; nm.Center=true; nm.Outline=true; nm.Color=Color3.fromRGB(255,255,255); t.Name=nm
+    local ds=Drawing.new("Text"); ds.Visible=false; ds.Size=14; ds.Center=true; ds.Outline=true; ds.Color=Color3.fromRGB(200,200,200); t.Dist=ds
+    local hpBG=Drawing.new("Square"); hpBG.Visible=false; hpBG.Filled=true; hpBG.Color=Color3.fromRGB(30,30,30); t.HPBG=hpBG
+    local hpBar=Drawing.new("Square"); hpBar.Visible=false; hpBar.Filled=true; t.HPBar=hpBar
+    ESPObjects[pl]=t
+end
+local espFrame=0
+RunService.RenderStepped:Connect(function()
+    espFrame=espFrame+1; if espFrame%3~=0 then return end
+    for _,player in ipairs(Players:GetPlayers()) do
+        if player==LocalPlayer then continue end
+        local esp=ESPObjects[player]; if not esp then continue end
+        if not ESPCfg.Enabled then for _,o in pairs(esp) do pcall(function() o.Visible=false end) end; continue end
+        local char=player.Character; local hrp=char and char:FindFirstChild("HumanoidRootPart"); local hum=char and char:FindFirstChild("Humanoid")
+        if not hrp or not hum or hum.Health<=0 then for _,o in pairs(esp) do pcall(function() o.Visible=false end) end; continue end
+        local d=(Camera.CFrame.Position-hrp.Position).Magnitude
+        if d>ESPCfg.MaxDist then for _,o in pairs(esp) do pcall(function() o.Visible=false end) end; continue end
+        local top,vis=Camera:WorldToViewportPoint(hrp.Position+Vector3.new(0,3.5,0)); local bot=Camera:WorldToViewportPoint(hrp.Position-Vector3.new(0,3,0))
+        if not vis then for _,o in pairs(esp) do pcall(function() o.Visible=false end) end; continue end
+        local bH=math.abs(top.Y-bot.Y); local bW=ESPCfg.BoxSize*(bH/100); local cx=top.X-bW/2; local cy=top.Y
+        if ESPCfg.Box then esp.Box.Visible=true; esp.Box.Position=Vector2.new(cx,cy); esp.Box.Size=Vector2.new(bW,bH); esp.Box.Color=ESPCfg.Color else esp.Box.Visible=false end
+        if ESPCfg.Names then esp.Name.Visible=true; esp.Name.Position=Vector2.new(top.X,cy-18); esp.Name.Text=player.Name else esp.Name.Visible=false end
+        if ESPCfg.Distance then esp.Dist.Visible=true; esp.Dist.Position=Vector2.new(top.X,cy+bH+2); esp.Dist.Text=math.floor(d).."m" else esp.Dist.Visible=false end
+        if ESPCfg.HealthBar then
+            local ratio=math.clamp(hum.Health/hum.MaxHealth,0,1); local barH=bH*ratio
+            esp.HPBG.Visible=true; esp.HPBG.Position=Vector2.new(cx-7,cy); esp.HPBG.Size=Vector2.new(4,bH)
+            esp.HPBar.Visible=true; esp.HPBar.Position=Vector2.new(cx-7,cy+(bH-barH)); esp.HPBar.Size=Vector2.new(4,barH)
+            esp.HPBar.Color=Color3.fromRGB(math.floor(255*(1-ratio)),math.floor(255*ratio),60)
+        else esp.HPBG.Visible=false; esp.HPBar.Visible=false end
+    end
+end)
+for _,p in ipairs(Players:GetPlayers()) do CreateESP(p) end
+Players.PlayerAdded:Connect(CreateESP)
+Players.PlayerRemoving:Connect(RemoveESP)
+
+local TSB_ATTACK_ANIMS={"10503381238","10503379692","10503378056","10503376421","10503383012","10503384589","10503386102","10503387615","10503389044"}
+local ATTACK_ANIM_SET={}
+for _,id in ipairs(TSB_ATTACK_ANIMS) do ATTACK_ANIM_SET[id]=true end
+local function IsAttackAnim(animId) local id=tostring(animId):match("%d+"); return id and ATTACK_ANIM_SET[id] end
+
+-- ══════════════════════════════════════════
+--   BUILD UI
+-- ══════════════════════════════════════════
+local WindowVisible=true
+local WindowRef=nil
+
+local function BuildUI_WindUI()
+    local Window=WindUI:CreateWindow({
+        Title="Avbox v1", Theme="Dark", Folder="AvboxV1", NewElements=true,
+        Size=UDim2.fromOffset(820,640),
+        Topbar={Height=52,ButtonsType="Mac"},
+        OpenButton={Title="Avbox v1",CornerRadius=UDim.new(1,0),StrokeThickness=2,Enabled=true,Draggable=true,Scale=0.65,Color=ColorSequence.new(Color3.fromHex("#5865F2"),Color3.fromHex("#EB459E"))},
+    })
+    WindowRef=Window
+
+    -- ══ SETTINGS ══
+    local ST=Window:Tab({Title="",Icon="settings"})
+    local CS=ST:Section({Title="UI Theme"})
+    CS:Dropdown({Title="Select Theme",Icon="palette",
+        Values={"Dark","Light","Rose","Plant","Indigo","Sky","Violet","Amber"},
+        Callback=function(s)
+            pcall(function() WindUI:SetTheme(s) end)
+            WindUI:Notify({Title="Theme",Content="Applied: "..s,Icon="palette",Duration=3})
+        end
+    })
+    CS:Space()
+
+    local EffectsSection=ST:Section({Title="Effects"})
+
+    local RainIntensity=800
+    EffectsSection:Toggle({Title="Rain",Value=false,Callback=function(s)
+        if s then StartUIRain(RainIntensity) else StopUIRain() end
+        WindUI:Notify({Title="Rain",Content=s and "Started" or "Stopped",Icon="cloud-rain",Duration=2})
+    end})
+    EffectsSection:Space()
+    EffectsSection:Slider({Title="Rain Intensity",Step=50,Value={Min=100,Max=2000,Default=800},Callback=function(v) RainIntensity=v end})
+    EffectsSection:Space()
+
+    local SnowIntensity=300
+    EffectsSection:Toggle({Title="Snow",Value=false,Callback=function(s)
+        if s then StartUISnow(SnowIntensity) else StopUISnow() end
+        WindUI:Notify({Title="Snow",Content=s and "Started" or "Stopped",Icon="cloud-snow",Duration=2})
+    end})
+    EffectsSection:Space()
+    EffectsSection:Slider({Title="Snow Intensity",Step=25,Value={Min=50,Max=800,Default=300},Callback=function(v) SnowIntensity=v end})
+    EffectsSection:Space()
+
+    EffectsSection:Toggle({Title="Sandstorm",Value=false,Callback=function(s)
+        if s then StartUISandstorm() else StopUISandstorm() end
+        WindUI:Notify({Title="Sandstorm",Content=s and "Started" or "Stopped",Icon="wind",Duration=2})
+    end})
+    EffectsSection:Space()
+
+    EffectsSection:Toggle({Title="Meteor Shower",Value=false,Callback=function(s)
+        if s then StartUIMeteors() else StopUIMeteors() end
+        WindUI:Notify({Title="Meteors",Content=s and "Started" or "Stopped",Icon="zap",Duration=2})
+    end})
+    EffectsSection:Space()
+
+    EffectsSection:Toggle({Title="Night Mode",Value=false,Callback=function(s)
+        if s then StartUInight() else StopUInight() end
+        WindUI:Notify({Title="Night Mode",Content=s and "On" or "Off",Icon="moon",Duration=2})
+    end})
+    EffectsSection:Space()
+
+    EffectsSection:Toggle({Title="Aurora Borealis",Value=false,Callback=function(s)
+        if s then StartUIAurora() else StopUIAurora() end
+        WindUI:Notify({Title="Aurora",Content=s and "Started" or "Stopped",Icon="star",Duration=2})
+    end})
+    EffectsSection:Space()
+
+    EffectsSection:Toggle({Title="Lightning Storm",Value=false,Callback=function(s)
+        if s then StartUILightning() else StopUILightning() end
+        WindUI:Notify({Title="Lightning Storm",Content=s and "Started" or "Stopped",Icon="zap",Duration=2})
+    end})
+    EffectsSection:Space()
+
+    EffectsSection:Button({Title="Clear All Effects",Icon="trash-2",Justify="Center",Color=Color3.fromHex("#EF4F1D"),Callback=function()
+        ClearAllUIEffects()
+        WindUI:Notify({Title="Effects",Content="All cleared.",Icon="trash-2",Duration=2})
+    end})
+
+    ST:Space()
+    ST:Section({Title="Links"}):Button({
+        Title="Join Discord",Icon="message-circle",Color=Color3.fromHex("#5865F2"),Justify="Center",
+        Callback=function()
+            pcall(function() setclipboard("https://discord.gg/av6AcC5pMd") end)
+            WindUI:Notify({Title="Discord",Content="Copied!",Icon="message-circle",Duration=5})
+        end
+    })
+
+    -- ══ LOCAL PLAYER ══
+    local PT=Window:Tab({Title="Local Player",Icon="user"})
+    local MS=PT:Section({Title="Movement"})
+    local SpeedEnabled=false; local SpeedVal=16; local SpeedConn
+    MS:Toggle({Title="Speed Boost",Value=false,Callback=function(s)
+        SpeedEnabled=s
+        if s then SpeedConn=RunService.Heartbeat:Connect(function() if Humanoid then Humanoid.WalkSpeed=SpeedVal end end)
+        else if SpeedConn then SpeedConn:Disconnect(); SpeedConn=nil end; if Humanoid then Humanoid.WalkSpeed=16 end end
+    end}); MS:Space()
+    MS:Slider({Title="Walk Speed",Step=1,Value={Min=16,Max=500,Default=16},Callback=function(v) SpeedVal=v; if Humanoid and SpeedEnabled then Humanoid.WalkSpeed=v end end}); MS:Space()
+    local JumpEnabled=false; local JumpVal=50; local JumpConn
+    MS:Toggle({Title="Jump Power Boost",Value=false,Callback=function(s)
+        JumpEnabled=s
+        if s then JumpConn=RunService.Heartbeat:Connect(function() if Humanoid then Humanoid.UseJumpPower=true; Humanoid.JumpPower=JumpVal end end)
+        else if JumpConn then JumpConn:Disconnect(); JumpConn=nil end; if Humanoid then Humanoid.UseJumpPower=true; Humanoid.JumpPower=50 end end
+    end}); MS:Space()
+    MS:Slider({Title="Jump Power",Step=1,Value={Min=50,Max=500,Default=50},Callback=function(v) JumpVal=v; if Humanoid and JumpEnabled then Humanoid.UseJumpPower=true; Humanoid.JumpPower=v end end}); MS:Space()
+    local FlySpeed=80; local Flying=false; local FlyConn,FlyBV,FlyBG
+    local function StartFly()
+        if not RootPart then return end
+        FlyBV=Instance.new("BodyVelocity"); FlyBV.Velocity=Vector3.zero; FlyBV.MaxForce=Vector3.new(1e5,1e5,1e5); FlyBV.Parent=RootPart
+        FlyBG=Instance.new("BodyGyro"); FlyBG.MaxTorque=Vector3.new(1e5,1e5,1e5); FlyBG.P=1e4; FlyBG.Parent=RootPart
+        Flying=true
+        FlyConn=RunService.Heartbeat:Connect(function()
+            if not Flying then return end
+            local dir=Vector3.zero; local cf=Camera.CFrame
+            if UserInputService:IsKeyDown(Enum.KeyCode.W) then dir+=cf.LookVector end
+            if UserInputService:IsKeyDown(Enum.KeyCode.S) then dir-=cf.LookVector end
+            if UserInputService:IsKeyDown(Enum.KeyCode.A) then dir-=cf.RightVector end
+            if UserInputService:IsKeyDown(Enum.KeyCode.D) then dir+=cf.RightVector end
+            if UserInputService:IsKeyDown(Enum.KeyCode.Space) then dir+=Vector3.new(0,1,0) end
+            if UserInputService:IsKeyDown(Enum.KeyCode.LeftShift) then dir-=Vector3.new(0,1,0) end
+            FlyBV.Velocity=dir*FlySpeed; if dir.Magnitude>0 then FlyBG.CFrame=cf end
+        end)
+    end
+    local function StopFly() Flying=false; if FlyConn then FlyConn:Disconnect(); FlyConn=nil end; if FlyBV then FlyBV:Destroy(); FlyBV=nil end; if FlyBG then FlyBG:Destroy(); FlyBG=nil end end
+    MS:Toggle({Title="Fly",Value=false,Callback=function(s) if s then StartFly() else StopFly() end end}); MS:Space()
+    MS:Slider({Title="Fly Speed",Step=5,Value={Min=10,Max=300,Default=80},Callback=function(v) FlySpeed=v end}); MS:Space()
+    local NoclipConn
+    MS:Toggle({Title="Noclip",Value=false,Callback=function(s)
+        if s then NoclipConn=RunService.Stepped:Connect(function() if Character then for _,p in ipairs(Character:GetDescendants()) do if p:IsA("BasePart") then p.CanCollide=false end end end end)
+        else if NoclipConn then NoclipConn:Disconnect(); NoclipConn=nil end; if Character then for _,p in ipairs(Character:GetDescendants()) do if p:IsA("BasePart") then p.CanCollide=true end end end end
+    end}); MS:Space()
+    local InfJump=false
+    MS:Toggle({Title="Infinite Jump",Value=false,Callback=function(s) InfJump=s end})
+    UserInputService.JumpRequest:Connect(function() if InfJump and Humanoid then Humanoid:ChangeState(Enum.HumanoidStateType.Jumping) end end)
+    PT:Space()
+    local CharSec=PT:Section({Title="Character"})
+    local GodConn
+    CharSec:Toggle({Title="God Mode",Value=false,Callback=function(s)
+        if s then GodConn=RunService.Heartbeat:Connect(function() if Humanoid then Humanoid.Health=Humanoid.MaxHealth end end)
+        else if GodConn then GodConn:Disconnect(); GodConn=nil end end
+    end}); CharSec:Space()
+    CharSec:Button({Title="Respawn",Icon="refresh-cw",Justify="Center",Callback=function()
+        pcall(function() LocalPlayer:LoadCharacter() end)
+        task.delay(0.1,function() pcall(function() local c=LocalPlayer.Character; if c then local h=c:FindFirstChildOfClass("Humanoid"); if h then h.Health=0 end end end) end)
+        WindUI:Notify({Title="Respawn",Content="Respawning...",Icon="refresh-cw",Duration=2})
+    end})
+
+    -- ══ KILL FARM ══
+    local KT=Window:Tab({Title="Kill Farm",Icon="crosshair"})
+    local KS=KT:Section({Title="Target Player"})
+    local KillTarget=nil; local KillFarmActive=false; local KillFarmConn=nil; local KillInterval=0.1
+    local function GetPlayerNames() local t={} for _,p in ipairs(Players:GetPlayers()) do if p~=LocalPlayer then table.insert(t,p.Name) end end return t end
+    local PDD=KS:Dropdown({Title="Select Target",Icon="users",Values=GetPlayerNames(),Callback=function(sel)
+        KillTarget=Players:FindFirstChild(sel)
+        WindUI:Notify({Title="Target",Content="Locked: "..tostring(sel),Icon="crosshair",Duration=3})
+    end}); KS:Space()
+    KS:Button({Title="Refresh List",Icon="refresh-cw",Justify="Center",Callback=function() PDD:Refresh(GetPlayerNames()) end})
+    KT:Space()
+    local FS2=KT:Section({Title="Farm Settings"})
+    FS2:Slider({Title="Attack Interval (ms)",Step=1,Value={Min=1,Max=500,Default=100},Callback=function(v) KillInterval=v/1000 end}); FS2:Space()
+    FS2:Toggle({Title="Activate Kill Farm",Value=false,Callback=function(s)
+        KillFarmActive=s
+        if s then
+            if not KillTarget then WindUI:Notify({Title="Kill Farm",Content="No target selected!",Icon="alert-triangle",Duration=3}); KillFarmActive=false; return end
+            local lastFire=0
+            KillFarmConn=RunService.Heartbeat:Connect(function()
+                if not KillFarmActive then return end
+                if not KillTarget or not KillTarget.Character then return end
+                if not RootPart then return end
+                local tChar=KillTarget.Character; local tHRP=tChar:FindFirstChild("HumanoidRootPart"); local tHum=tChar:FindFirstChildOfClass("Humanoid")
+                if not tHRP or not tHum or tHum.Health<=0 then return end
+                RootPart.CFrame=tHRP.CFrame*CFrame.new(0,0,2)
+                local now=tick()
+                if (now-lastFire)>=KillInterval then
+                    lastFire=now
+                    pcall(function() local rem=ReplicatedStorage:FindFirstChild("Remotes"); if rem then local r=rem:FindFirstChild("M1") or rem:FindFirstChild("Attack") or rem:FindFirstChild("Damage"); if r then r:FireServer(tChar) end end end)
+                end
+            end)
+        else
+            if KillFarmConn then KillFarmConn:Disconnect(); KillFarmConn=nil end
+        end
+    end})
+
+    -- ══ FLING ══
+    local FlingTab=Window:Tab({Title="Fling",Icon="wind"})
+    local FTS=FlingTab:Section({Title="Target"})
+    local FlingTargetPlayer=nil
+    local function GetFlingNames() local t={} for _,p in ipairs(Players:GetPlayers()) do if p~=LocalPlayer then table.insert(t,p.Name) end end return t end
+    local FDD=FTS:Dropdown({Title="Select Player",Icon="user-x",Values=GetFlingNames(),Callback=function(sel)
+        FlingTargetPlayer=Players:FindFirstChild(sel)
+        WindUI:Notify({Title="Fling",Content="Locked: "..tostring(sel),Icon="wind",Duration=3})
+    end}); FTS:Space()
+    FTS:Button({Title="Refresh",Icon="refresh-cw",Justify="Center",Callback=function() FDD:Refresh(GetFlingNames()) end}); FlingTab:Space()
+    local FCS=FlingTab:Section({Title="Force"})
+    FCS:Slider({Title="Fling Force",Step=25000,Value={Min=50000,Max=5000000,Default=500000},Callback=function(v) FlingForce=v end}); FlingTab:Space()
+    local FAS=FlingTab:Section({Title="Execute"})
+    FAS:Button({Title="FLING NOW",Icon="zap",Justify="Center",Color=Color3.fromHex("#EF4F1D"),Callback=function()
+        if not FlingTargetPlayer then WindUI:Notify({Title="Fling",Content="No target selected.",Icon="alert-triangle",Duration=3}); return end
+        local ok2=ExecuteFling(FlingTargetPlayer,FlingForce)
+        WindUI:Notify({Title=ok2 and "Fling Fired" or "Fling Failed",Content=ok2 and FlingTargetPlayer.Name or "Target not found.",Icon="wind",Duration=3})
+    end}); FAS:Space()
+    FAS:Button({Title="FLING ALL",Icon="users",Justify="Center",Color=Color3.fromHex("#7775F2"),Callback=function()
+        local count=0
+        for _,p in ipairs(Players:GetPlayers()) do
+            if p~=LocalPlayer then task.spawn(function() if ExecuteFling(p,FlingForce) then count=count+1 end end); task.wait(0.05) end
+        end
+        task.wait(0.2)
+        WindUI:Notify({Title="Fling All",Content="Launched "..count.." players.",Icon="users",Duration=4})
+    end})
+
+    -- ══ AUTO BLOCK ══
+    local ABTab=Window:Tab({Title="Auto Block",Icon="shield"})
+    local ABS=ABTab:Section({Title="Auto block v1"})
+    local AutoBlockActive=false; local AutoBlockRange=15; local AutoBlockConn=nil; local ABDebounce=false; local ABAnimConns={}
+    local function ABPressBlock()
+        if ABDebounce then return end; ABDebounce=true
+        pcall(function() VIM:SendKeyEvent(true,"F",false,game) end)
+        task.delay(0.18,function() pcall(function() VIM:SendKeyEvent(false,"F",false,game) end); task.wait(0.05); ABDebounce=false end)
+    end
+    local function ABHookEnemy(model)
+        if not model or not model:IsA("Model") or ABAnimConns[model] then return end
+        local hum=model:FindFirstChildOfClass("Humanoid"); if not hum then return end
+        ABAnimConns[model]=hum.AnimationPlayed:Connect(function(track)
+            if not AutoBlockActive or not track or not track.Animation or not RootPart then return end
+            if not IsAttackAnim(track.Animation.AnimationId) then return end
+            local hrp=model:FindFirstChild("HumanoidRootPart"); if not hrp then return end
+            if (hrp.Position-RootPart.Position).Magnitude<=AutoBlockRange then ABPressBlock() end
+        end)
+    end
+    local function ABUnhookAll() for _,c in pairs(ABAnimConns) do pcall(function() c:Disconnect() end) end; ABAnimConns={} end
+    local function ABHookAll()
+        ABUnhookAll(); local live=workspace:FindFirstChild("Live"); if not live then return end
+        for _,m in ipairs(live:GetChildren()) do if m:IsA("Model") and m~=LocalPlayer.Character then ABHookEnemy(m) end end
+    end
+    ABS:Toggle({Title="Auto Block",Value=false,Callback=function(s)
+        AutoBlockActive=s
+        if s then ABHookAll(); if workspace:FindFirstChild("Live") then AutoBlockConn=workspace.Live.ChildAdded:Connect(function(m) if AutoBlockActive then ABHookEnemy(m) end end) end
+        else ABUnhookAll(); if AutoBlockConn then AutoBlockConn:Disconnect(); AutoBlockConn=nil end; ABDebounce=false end
+    end}); ABS:Space()
+    ABS:Slider({Title="Block Range (studs)",Step=1,Value={Min=5,Max=60,Default=15},Callback=function(v) AutoBlockRange=v end})
+
+    -- ══ AUTO TECH ══
+    local ATTab=Window:Tab({Title="Auto Tech",Icon="cpu"})
+    local ATSection=ATTab:Section({Title="Auto Tech"})
+    ATSection:Label({Title="Coming soon",Icon="clock"})
+
+    -- ══ VISUALS ══
+    local VisTab=Window:Tab({Title="Visuals",Icon="eye"})
+    local ESPS=VisTab:Section({Title="ESP"})
+    ESPS:Toggle({Title="Show ESP",    Value=false,Callback=function(s) ESPCfg.Enabled=s end});   ESPS:Space()
+    ESPS:Toggle({Title="Player Names",Value=true, Callback=function(s) ESPCfg.Names=s end});     ESPS:Space()
+    ESPS:Toggle({Title="Distance",    Value=true, Callback=function(s) ESPCfg.Distance=s end});  ESPS:Space()
+    ESPS:Toggle({Title="Health Bar",  Value=true, Callback=function(s) ESPCfg.HealthBar=s end}); ESPS:Space()
+    ESPS:Slider({Title="Box Size",    Step=1, Value={Min=10,Max=100,Default=50},   Callback=function(v) ESPCfg.BoxSize=v end}); ESPS:Space()
+    ESPS:Slider({Title="Max Distance",Step=50,Value={Min=50,Max=2000,Default=500}, Callback=function(v) ESPCfg.MaxDist=v end}); ESPS:Space()
+    ESPS:Dropdown({Title="ESP Color",Icon="palette",Values={"Blue","Red","Green","Yellow","Purple","White","Cyan","Orange"},Callback=function(v)
+        local c={Blue=Color3.fromRGB(100,149,237),Red=Color3.fromRGB(255,80,80),Green=Color3.fromRGB(80,255,120),Yellow=Color3.fromRGB(255,210,80),Purple=Color3.fromRGB(200,80,255),White=Color3.fromRGB(255,255,255),Cyan=Color3.fromRGB(0,212,255),Orange=Color3.fromRGB(255,140,0)}
+        ESPCfg.Color=c[v] or c.Blue
+    end})
+    VisTab:Space()
+    local WS=VisTab:Section({Title="World"})
+    WS:Toggle({Title="Fullbright",Value=false,Callback=function(s)
+        Lighting.Brightness=s and 2 or 1; Lighting.ClockTime=14; Lighting.GlobalShadows=not s
+        Lighting.Ambient=s and Color3.fromRGB(255,255,255) or Color3.fromRGB(127,127,127)
+    end}); WS:Space()
+    WS:Toggle({Title="Remove Fog",Value=false,Callback=function(s)
+        Lighting.FogEnd=s and 100000 or 1000; Lighting.FogStart=s and 100000 or 0
+    end})
+
+    -- ══ COMMANDS ══
+    local CmdTab=Window:Tab({Title="Commands",Icon="terminal"})
+    local CmdS=CmdTab:Section({Title="Player Commands"})
+    CmdS:Button({Title="Anti-Fling",Icon="shield",Justify="Center",Callback=function()
+        if RootPart then
+            RootPart.CustomPhysicalProperties=PhysicalProperties.new(0.7,0.3,0.5,0.1,0.1)
+            local g=Instance.new("BodyAngularVelocity"); g.AngularVelocity=Vector3.zero; g.MaxTorque=Vector3.new(1e5,1e5,1e5); g.P=1e4; g.Parent=RootPart
+        end
+        WindUI:Notify({Title="Anti-Fling",Content="Enabled.",Icon="shield",Duration=3})
+    end}); CmdS:Space()
+    CmdS:Button({Title="Free Korblox",Icon="zap",Justify="Center",Callback=function()
+        ApplyKorblox(); WindUI:Notify({Title="Korblox",Content="Applied!",Icon="zap",Duration=3})
+    end}); CmdS:Space()
+    CmdS:Button({Title="Headless",Icon="ghost",Justify="Center",Callback=function()
+        pcall(function() local char=LocalPlayer.Character; if not char then return end; local head=char:FindFirstChild("Head"); if head then head.Transparency=1; for _,d in ipairs(head:GetDescendants()) do if d:IsA("Decal") then d.Transparency=1 end end end end)
+        WindUI:Notify({Title="Headless",Content="Head hidden.",Icon="ghost",Duration=3})
+    end}); CmdS:Space()
+    CmdS:Button({Title="Restore Character",Icon="refresh-cw",Justify="Center",Callback=function()
+        pcall(function() local char=LocalPlayer.Character; if not char then return end; for _,p in ipairs(char:GetDescendants()) do if p:IsA("BasePart") then p.Transparency=0 end; if p:IsA("Decal") then p.Transparency=0 end end end)
+        WindUI:Notify({Title="Restored",Content="Done.",Icon="refresh-cw",Duration=3})
+    end}); CmdS:Space()
+    CmdS:Toggle({Title="Freeze Self",Value=false,Callback=function(s)
+        pcall(function()
+            if RootPart then
+                if s then local bv=Instance.new("BodyVelocity"); bv.Velocity=Vector3.zero; bv.MaxForce=Vector3.new(1e9,1e9,1e9); bv.Name="FreezeVel"; bv.Parent=RootPart
+                else local bv=RootPart:FindFirstChild("FreezeVel"); if bv then bv:Destroy() end end
+            end
+        end)
+    end})
+
+    UserInputService.InputBegan:Connect(function(input,gpe)
+        if gpe then return end
+        if input.KeyCode~=Enum.KeyCode.LeftControl then return end
+        WindowVisible=not WindowVisible
+        local done=false
+        pcall(function() if WindowVisible then WindowRef:Show() else WindowRef:Hide() end; done=true end)
+        if not done then pcall(function() WindowRef:Toggle() end) end
+    end)
+
+    WindUI:Notify({Title="Avbox v1",Content="Loaded | Toggle: Left Ctrl",Icon="check-circle",Duration=5})
+end
+
+if WindUI then BuildUI_WindUI() else warn("WindUI failed to load.") end
